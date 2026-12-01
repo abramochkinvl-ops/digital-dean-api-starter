@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import ValidationError
 from app.schemas.hash_report import HashReport, HashResponse, validate_report
+from app.security.hashing.profiles import PAYLOAD_SIZES
 
 router = APIRouter(prefix="/api/v1/lab/crypto", tags=["hash-lab"])
 REPORT_PATH = Path(__file__).resolve().parents[2] / "results/practice-04/report.json"
@@ -38,8 +39,24 @@ def load_report() -> HashReport:
         raise HTTPException(500, "hash report invalid") from exc
 
 
-def get_hash_benchmark_results() -> HashResponse:
-    # TODO @router.get("/hash-benchmark-results", response_model=HashResponse)
-    # TODO full validation BEFORE filtering and the student's own variant.
-    # No arbitrary path, POST benchmark, input documents or benchmark imports.
-    raise NotImplementedError("Implement the new hash results API operation")
+@router.get("/hash-benchmark-results", response_model=HashResponse)
+def get_hash_benchmark_results(
+    payload_bytes: int | None = None,
+) -> HashResponse:
+    """Повернути результати хешування за вибраним розміром повідомлення."""
+    if payload_bytes is not None and payload_bytes not in PAYLOAD_SIZES:
+        raise HTTPException(
+            status_code=422,
+            detail="payload_bytes must be one of: 64, 1024, 65536, 1048576",
+        )
+
+    report = load_report()
+    response = report.model_dump()
+
+    if payload_bytes is not None:
+        response["results"] = [
+            row for row in response["results"]
+            if row["payload_bytes"] == payload_bytes
+        ]
+
+    return HashResponse.model_validate(response)

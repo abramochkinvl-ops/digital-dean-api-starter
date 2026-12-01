@@ -133,6 +133,26 @@ def test_route_connected_to_same_existing_application():
     from app.main import app
     assert PATH in TestClient(app).get("/openapi.json").json()["paths"]
 
+def test_payload_size_filter(tmp_path, monkeypatch):
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(synthetic_report()), encoding="utf-8")
+    monkeypatch.setattr(hash_lab, "REPORT_PATH", path)
+    app = FastAPI()
+    app.include_router(hash_lab.router)
+    client = TestClient(app)
+
+    response = client.get(PATH, params={"payload_bytes": 1024})
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["results"]) == 14
+    assert {row["payload_bytes"] for row in body["results"]} == {1024}
+    assert len(body["algorithms"]) == 7
+    assert len(body["avalanche"]) == 7
+    assert len(body["checks"]) == 42
+
+    invalid = client.get(PATH, params={"payload_bytes": 65})
+    assert invalid.status_code == 422
+
 # TODO Add tests of YOUR variant, missing matrix rows, timezone and raw/JSON
 # consistency, finite measurements, no benchmark import/call in the HTTP route,
 # and the earlier application's regressions. Do not delete or skip TODO tests.

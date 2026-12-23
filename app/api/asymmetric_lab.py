@@ -38,8 +38,12 @@ def load_report() -> BenchmarkReport:
         raise HTTPException(500, "benchmark report invalid") from exc
 
 
-def get_asymmetric_benchmark_results() -> BenchmarkReport:
-    # TODO register @router.get("/asymmetric-benchmark-results", response_model=...)
-    # TODO return validated report and implement the individual variant.
-    # Do not import/run the benchmark here or accept a client file path.
-    raise NotImplementedError("Implement the new API operation")
+from app.schemas.asymmetric_report import BenchmarkResponse
+@router.get("/asymmetric-benchmark-results",response_model=BenchmarkResponse)
+def get_asymmetric_benchmark_results(payload_bytes:int|None=None):
+    if payload_bytes not in (None,64,1024,65536,1048576):
+        raise HTTPException(422,"unsupported size")
+    data=load_report().model_dump()
+    if payload_bytes is not None:
+        data["results"]=[r for r in data["results"] if r["payload_bytes"]==payload_bytes]
+    return data

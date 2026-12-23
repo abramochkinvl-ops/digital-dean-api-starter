@@ -1,6 +1,6 @@
 # Цифровий деканат. Практичні роботи 1–8
 
-Підсумкова версія 0.8.0. Локальний стенд на Python 3.14.3. Усі дані для демонстрацій синтетичні. Звіти Word і PDF зберігаються окремо від вихідного коду.
+Підсумкова версія 0.8.0. Локальний стенд на Python 3.14.3. Усі дані для демонстрацій синтетичні. Звіти до робіт №3 та №5–8 зі знімками результатів перевірок доступні у [Word і PDF](docs/reports/).
 
 ## Запуск у Windows
 
@@ -20,12 +20,12 @@
 |---|---|
 | practice-01 | Студенти, рік вступу, перевірка даних |
 | practice-02 | Захищені примітки та категорії |
-| practice-03 | Асиметричне шифрування, фільтр payload_bytes, 130 вимірювань |
+| [practice-03](https://github.com/abramochkinvl-ops/digital-dean-api-starter/tree/practice-03) · [PDF](docs/reports/practice-03.pdf) · [Word](docs/reports/practice-03.docx) | Асиметричне шифрування, фільтр payload_bytes, 130 вимірювань |
 | practice-04 | Хешування цілих повідомлень і блоків |
-| practice-05 | SQLite, реєстрація, блокування та перевірка пароля |
-| practice-06 | JWT, ролі й перевірка власника оцінки |
-| practice-07 | Журнал подій та транзакційний аудит |
-| practice-08 | Ліміт входу, 429 та контрольований дослід |
+| [practice-05](https://github.com/abramochkinvl-ops/digital-dean-api-starter/tree/practice-05) · [PDF](docs/reports/practice-05.pdf) · [Word](docs/reports/practice-05.docx) | SQLite, реєстрація, блокування та перевірка пароля |
+| [practice-06](https://github.com/abramochkinvl-ops/digital-dean-api-starter/tree/practice-06) · [PDF](docs/reports/practice-06.pdf) · [Word](docs/reports/practice-06.docx) | JWT, ролі й перевірка власника оцінки |
+| [practice-07](https://github.com/abramochkinvl-ops/digital-dean-api-starter/tree/practice-07) · [PDF](docs/reports/practice-07.pdf) · [Word](docs/reports/practice-07.docx) | Журнал подій та транзакційний аудит |
+| [practice-08](https://github.com/abramochkinvl-ops/digital-dean-api-starter/tree/practice-08) · [PDF](docs/reports/practice-08.pdf) · [Word](docs/reports/practice-08.docx) | Ліміт входу, 429 та контрольований дослід |
 
 Для запуску відкритих маршрутів обирайте відповідну ранню версію. Починаючи з №6 вони відключені. У підсумкових тестах tests/legacy05.py містить ізольовану копію реєстрації маршрутів попередньої версії. Тести №6–8 перевіряють захищений app.main. Історичні інструкції див. у docs/history-01-02.md. У №3 використано номер 1 із попереднього README.
 

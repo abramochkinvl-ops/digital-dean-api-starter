@@ -22,23 +22,25 @@ Repository = Annotated[UserRepository, Depends(get_user_repository)]
 UserId = Annotated[int, Path(gt=0, le=9_223_372_036_854_775_807)]
 
 
-# TODO: add decorators with the agreed paths, status codes and response models.
-# TODO: UserConflict -> safe 409, UserNotFound -> safe 404,
-# UserReferenced -> safe 409, sqlite3.Error -> safe 500.
-# Never include exception text, SQL, path, request body, hash or salt in errors.
-# Route validation redaction is already provided by SensitiveRoute.
+def call(fn,*args):
+    try:return fn(*args)
+    except UserNotFound:raise HTTPException(404,"user not found")
+    except (UserConflict,UserReferenced):raise HTTPException(409,"conflict")
+    except sqlite3.Error:raise HTTPException(500,"database error")
 
-def register_user(data: UserCreate, repository: Repository) -> UserPublic:
-    raise NotImplementedError("TODO: POST /api/v1/users -> 201")
+@router.post("/api/v1/users",status_code=201)
+def register_user(data:UserCreate,repository:Repository)->UserPublic:
+    return call(repository.register_user,data)
 
+@router.delete("/api/v1/users/{user_id}",status_code=204)
+def delete_user(user_id:UserId,repository:Repository):
+    call(repository.delete_user,user_id)
+    return Response(status_code=204)
 
-def delete_user(user_id: UserId, repository: Repository) -> Response:
-    raise NotImplementedError("TODO: DELETE /api/v1/users/{user_id} -> empty 204")
+@router.patch("/api/v1/users/{user_id}/block")
+def block_user(user_id:UserId,repository:Repository)->UserPublic:
+    return call(repository.block_user,user_id)
 
-
-def block_user(user_id: UserId, repository: Repository) -> UserPublic:
-    raise NotImplementedError("TODO: PATCH /api/v1/users/{user_id}/block -> 200")
-
-
-def login(data: LoginRequest, repository: Repository) -> bool:
-    raise NotImplementedError("TODO: POST /api/v1/auth/login -> JSON boolean")
+@router.post("/api/v1/auth/login")
+def login(data:LoginRequest,repository:Repository)->bool:
+    return call(repository.login,data.login,data.password.get_secret_value())

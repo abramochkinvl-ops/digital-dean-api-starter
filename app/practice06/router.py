@@ -81,7 +81,7 @@ def permitted(action: Action):
     return guard
 
 
-@router.post("/auth/login", response_model=TokenResponse, tags=["auth"])
+@router.post("/auth/login",responses={429:{"description":"Too many login attempts","headers":{"Retry-After":{"schema":{"type":"integer","minimum":1}},"Cache-Control":{"schema":{"type":"string"}},"X-Request-ID":{"schema":{"type":"string","format":"uuid"}}}}}, response_model=TokenResponse, tags=["auth"])
 def login(data: LoginRequest, response: Response, service: Service, settings: Settings):
     user_id = invoke(lambda: service.authenticate(data.login, data.password.get_secret_value()))
     response.headers["Cache-Control"] = "no-store"

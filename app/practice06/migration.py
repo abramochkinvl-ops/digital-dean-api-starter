@@ -1,4 +1,5 @@
 """Student task: additive and atomic migration of the completed practice 5 DB."""
+
 from pathlib import Path
 from app.db.connection import DB_PATH, open_database, write_transaction
 
@@ -30,15 +31,23 @@ def migrate_database(path: Path = DB_PATH) -> None:
     No DROP, REPLACE, DELETE of existing data, automatic enrollment or new admin.
     A failure must roll back newly created tables/indexes as well.
     """
-    from app.db.schema import STATUS_ROWS,ROLE_ROWS
-    with open_database(path) as db,write_transaction(db):
-        for table in ('user','role','status','grade','course','user_role'):
-            db.execute(f'SELECT 1 FROM {table} LIMIT 0')
-        for table,rows in [('role',ROLE_ROWS),('status',STATUS_ROWS)]:
-            if tuple(map(tuple,db.execute(f'SELECT * FROM {table} ORDER BY id')))!=rows:raise ValueError("lookup")
-        if db.execute("PRAGMA foreign_key_check").fetchone():raise ValueError("fk")
-        for sql in STATEMENTS:db.execute(sql)
-        if db.execute("PRAGMA foreign_key_check").fetchone():raise ValueError("fk")
+    from app.db.schema import STATUS_ROWS, ROLE_ROWS
+
+    with open_database(path) as db, write_transaction(db):
+        for table in ("user", "role", "status", "grade", "course", "user_role"):
+            db.execute(f"SELECT 1 FROM {table} LIMIT 0")
+        for table, rows in [("role", ROLE_ROWS), ("status", STATUS_ROWS)]:
+            if (
+                tuple(map(tuple, db.execute(f"SELECT * FROM {table} ORDER BY id")))
+                != rows
+            ):
+                raise ValueError("lookup")
+        if db.execute("PRAGMA foreign_key_check").fetchone():
+            raise ValueError("fk")
+        for sql in STATEMENTS:
+            db.execute(sql)
+        if db.execute("PRAGMA foreign_key_check").fetchone():
+            raise ValueError("fk")
 
 
 if __name__ == "__main__":

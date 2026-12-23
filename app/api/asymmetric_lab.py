@@ -1,4 +1,5 @@
 """Додайте новий маршрут та підключення до наявного app/main.py."""
+
 import json
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
@@ -29,8 +30,9 @@ def load_report() -> BenchmarkReport:
             raw = stream.read(MAX_REPORT_BYTES + 1)
         if len(raw) > MAX_REPORT_BYTES:
             raise ValueError("report too large")
-        data = json.loads(raw, object_pairs_hook=_unique_object,
-                          parse_constant=_reject_constant)
+        data = json.loads(
+            raw, object_pairs_hook=_unique_object, parse_constant=_reject_constant
+        )
         return validate_complete_report(data)
     except FileNotFoundError as exc:
         raise HTTPException(404, "benchmark report not found") from exc
@@ -39,11 +41,15 @@ def load_report() -> BenchmarkReport:
 
 
 from app.schemas.asymmetric_report import BenchmarkResponse
-@router.get("/asymmetric-benchmark-results",response_model=BenchmarkResponse)
-def get_asymmetric_benchmark_results(payload_bytes:int|None=None):
-    if payload_bytes not in (None,64,1024,65536,1048576):
-        raise HTTPException(422,"unsupported size")
-    data=load_report().model_dump()
+
+
+@router.get("/asymmetric-benchmark-results", response_model=BenchmarkResponse)
+def get_asymmetric_benchmark_results(payload_bytes: int | None = None):
+    if payload_bytes not in (None, 64, 1024, 65536, 1048576):
+        raise HTTPException(422, "unsupported size")
+    data = load_report().model_dump()
     if payload_bytes is not None:
-        data["results"]=[r for r in data["results"] if r["payload_bytes"]==payload_bytes]
+        data["results"] = [
+            r for r in data["results"] if r["payload_bytes"] == payload_bytes
+        ]
     return data

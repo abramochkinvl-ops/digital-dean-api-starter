@@ -1,4 +1,5 @@
 """Структура базового звіту; допишіть семантичний валідатор."""
+
 from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
@@ -17,8 +18,11 @@ Twenty = Annotated[Literal[20], BeforeValidator(_exact_integer)]
 SixtyFour = Annotated[Literal[64], BeforeValidator(_exact_integer)]
 
 ProfileId = Literal[
-    "rsa2048-oaep", "rsa3072-oaep", "rsa3072-oaep-aes256gcm",
-    "hpke-x25519-aes256gcm", "hpke-p256-aes256gcm",
+    "rsa2048-oaep",
+    "rsa3072-oaep",
+    "rsa3072-oaep-aes256gcm",
+    "hpke-x25519-aes256gcm",
+    "hpke-p256-aes256gcm",
 ]
 KeyId = Literal["rsa-2048", "rsa-3072", "x25519", "p256"]
 PositiveFloat = Annotated[float, Field(gt=0, allow_inf_nan=False)]
@@ -92,22 +96,60 @@ class BenchmarkResponse(BenchmarkReport):
 
 def validate_complete_report(data: object) -> BenchmarkReport:
     report = BenchmarkReport.model_validate(data)
-    from app.security.asymmetric.profiles import PROFILES,KEY_PROFILES,HYBRID_SIZES,expected_ciphertext_bytes
+    from app.security.asymmetric.profiles import (
+        PROFILES,
+        KEY_PROFILES,
+        HYBRID_SIZES,
+        expected_ciphertext_bytes,
+    )
     from datetime import datetime, timedelta
     from math import isclose
+
     def require(ok):
-        if not ok: raise ValueError("inconsistent benchmark")
-    e=report.experiment
-    require(datetime.fromisoformat(e.created_at_utc).utcoffset()==timedelta(0))
-    require(tuple(e.hybrid_sizes_bytes)==HYBRID_SIZES)
-    require({k.key_profile for k in report.key_generation}==set(KEY_PROFILES))
-    require({(r.profile,r.operation,r.payload_bytes) for r in report.results}==
-            {(p,o,n) for p,s in PROFILES.items() for o in ("encrypt","decrypt") for n in s.sizes})
-    require({(c.profile,c.name) for c in report.checks}==
-            {(p,c) for p,s in PROFILES.items() for c in ("roundtrip","tamper","wrong_key","wrong_context","oaep_boundary") if c!="oaep_boundary" or s.group=="direct"})
+        if not ok:
+            raise ValueError("inconsistent benchmark")
+
+    e = report.experiment
+    require(datetime.fromisoformat(e.created_at_utc).utcoffset() == timedelta(0))
+    require(tuple(e.hybrid_sizes_bytes) == HYBRID_SIZES)
+    require({k.key_profile for k in report.key_generation} == set(KEY_PROFILES))
+    require(
+        {(r.profile, r.operation, r.payload_bytes) for r in report.results}
+        == {
+            (p, o, n)
+            for p, s in PROFILES.items()
+            for o in ("encrypt", "decrypt")
+            for n in s.sizes
+        }
+    )
+    require(
+        {(c.profile, c.name) for c in report.checks}
+        == {
+            (p, c)
+            for p, s in PROFILES.items()
+            for c in (
+                "roundtrip",
+                "tamper",
+                "wrong_key",
+                "wrong_context",
+                "oaep_boundary",
+            )
+            if c != "oaep_boundary" or s.group == "direct"
+        }
+    )
     for r in report.results:
-        require(r.group==PROFILES[r.profile].group)
-        require(r.ciphertext_bytes==expected_ciphertext_bytes(r.profile,r.payload_bytes))
-        if r.group=="direct": require(r.throughput_mib_s is None)
-        else: require(isclose(r.throughput_mib_s or 0,r.payload_bytes*1e9/1048576/r.median_ns,rel_tol=1e-5))
+        require(r.group == PROFILES[r.profile].group)
+        require(
+            r.ciphertext_bytes == expected_ciphertext_bytes(r.profile, r.payload_bytes)
+        )
+        if r.group == "direct":
+            require(r.throughput_mib_s is None)
+        else:
+            require(
+                isclose(
+                    r.throughput_mib_s or 0,
+                    r.payload_bytes * 1e9 / 1048576 / r.median_ns,
+                    rel_tol=1e-5,
+                )
+            )
     return report

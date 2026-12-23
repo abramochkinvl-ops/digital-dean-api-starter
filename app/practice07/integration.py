@@ -1,4 +1,5 @@
 """Implementation: extend the SAME integrated P6 app and preserve its lifecycle."""
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from .filelog import EventSink
@@ -6,8 +7,12 @@ from .settings import LogSettings, get_log_settings
 from .middleware import SecurityLogMiddleware
 
 
-def install_practice07(app: FastAPI, *, log_settings: LogSettings | None = None,
-                       sink: EventSink | None = None) -> None:
+def install_practice07(
+    app: FastAPI,
+    *,
+    log_settings: LogSettings | None = None,
+    sink: EventSink | None = None,
+) -> None:
     """Require P6 installed; reject duplicate P7 installation before side effects.
 
     Install only middleware, state.practice07_sink and version0.7.0. Preserve
@@ -22,20 +27,32 @@ def install_practice07(app: FastAPI, *, log_settings: LogSettings | None = None,
     """
     from .events import Event
     from .filelog import safe_emit
-    if not getattr(app.state,"practice06_installed",False) or getattr(app.state,"practice07_installed",False):raise RuntimeError("installation order")
-    app.state.practice07_sink=sink or EventSink(log_settings or get_log_settings())
-    previous=app.router.lifespan_context
+
+    if not getattr(app.state, "practice06_installed", False) or getattr(
+        app.state, "practice07_installed", False
+    ):
+        raise RuntimeError("installation order")
+    app.state.practice07_sink = sink or EventSink(log_settings or get_log_settings())
+    previous = app.router.lifespan_context
+
     @asynccontextmanager
     async def lifespan(app):
-        active=app.state.practice07_sink
+        active = app.state.practice07_sink
         try:
             async with previous(app) as state:
-                if not safe_emit(active,Event("app.started","success")):raise RuntimeError("log unavailable")
-                try:yield state
-                finally:safe_emit(active,Event("app.stopped","success"))
-        finally:active.close()
-    app.router.lifespan_context=lifespan
-    app.add_middleware(SecurityLogMiddleware,sink_provider=lambda:app.state.practice07_sink)
-    app.version="0.7.0"
-    app.openapi_schema=None
-    app.state.practice07_installed=True
+                if not safe_emit(active, Event("app.started", "success")):
+                    raise RuntimeError("log unavailable")
+                try:
+                    yield state
+                finally:
+                    safe_emit(active, Event("app.stopped", "success"))
+        finally:
+            active.close()
+
+    app.router.lifespan_context = lifespan
+    app.add_middleware(
+        SecurityLogMiddleware, sink_provider=lambda: app.state.practice07_sink
+    )
+    app.version = "0.7.0"
+    app.openapi_schema = None
+    app.state.practice07_installed = True

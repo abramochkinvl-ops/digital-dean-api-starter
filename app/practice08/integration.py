@@ -1,11 +1,13 @@
 """Implementation: install into the actual existing application before startup."""
+
 from fastapi import FastAPI
 from .limiter import FixedWindowLimiter
 from .settings import LimitSettings, get_limit_settings
 
 
-def install_practice08(app: FastAPI, *, settings: LimitSettings | None = None,
-                       clock=None) -> None:
+def install_practice08(
+    app: FastAPI, *, settings: LimitSettings | None = None, clock=None
+) -> None:
     """Require completed P7, no previous P8 and middleware_stack is None.
 
     Reject invalid/duplicate setup BEFORE side effects. Require exactly one
@@ -26,13 +28,32 @@ def install_practice08(app: FastAPI, *, settings: LimitSettings | None = None,
     from app.practice07.middleware import SecurityLogMiddleware
     from .middleware import LoginThrottleMiddleware
     from .events import register_limit_event
-    positions=[i for i,m in enumerate(app.user_middleware) if m.cls is SecurityLogMiddleware]
-    if len(positions)!=1 or not getattr(app.state,"practice07_installed",False) or getattr(app.state,"practice08_installed",False) or app.middleware_stack is not None:raise RuntimeError("invalid installation order")
-    policy=settings if settings is not None else get_limit_settings()
-    limiter=FixedWindowLimiter(policy) if clock is None else FixedWindowLimiter(policy,clock)
+
+    positions = [
+        i for i, m in enumerate(app.user_middleware) if m.cls is SecurityLogMiddleware
+    ]
+    if (
+        len(positions) != 1
+        or not getattr(app.state, "practice07_installed", False)
+        or getattr(app.state, "practice08_installed", False)
+        or app.middleware_stack is not None
+    ):
+        raise RuntimeError("invalid installation order")
+    policy = settings if settings is not None else get_limit_settings()
+    limiter = (
+        FixedWindowLimiter(policy)
+        if clock is None
+        else FixedWindowLimiter(policy, clock)
+    )
     register_limit_event()
-    app.state.practice08_limiter=limiter
-    app.user_middleware.insert(positions[0]+1,Middleware(LoginThrottleMiddleware,limiter_provider=lambda:app.state.practice08_limiter))
-    app.version="0.8.0"
-    app.openapi_schema=None
-    app.state.practice08_installed=True
+    app.state.practice08_limiter = limiter
+    app.user_middleware.insert(
+        positions[0] + 1,
+        Middleware(
+            LoginThrottleMiddleware,
+            limiter_provider=lambda: app.state.practice08_limiter,
+        ),
+    )
+    app.version = "0.8.0"
+    app.openapi_schema = None
+    app.state.practice08_installed = True

@@ -1,4 +1,5 @@
 """Fixed educational PBKDF2 profile; do not reuse the fast hashes from lab 4."""
+
 import hashlib
 import hmac
 import secrets
@@ -35,14 +36,27 @@ def make_password_record(password: str) -> tuple[str, str]:
     and lowercase hex. Record format is pbkdf2_sha256$600000$<64 hex chars>.
     The salt is stored separately as exactly 32 lowercase hex characters.
     """
-    salt=secrets.token_bytes(SALT_BYTES)
-    digest=hashlib.pbkdf2_hmac("sha256",password_bytes(password,registration=True),salt,ITERATIONS)
-    return f"{ALGORITHM}${ITERATIONS}${digest.hex()}",salt.hex()
+    salt = secrets.token_bytes(SALT_BYTES)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password_bytes(password, registration=True), salt, ITERATIONS
+    )
+    return f"{ALGORITHM}${ITERATIONS}${digest.hex()}", salt.hex()
 
-def verify_password(password,record,salt_hex):
+
+def verify_password(password, record, salt_hex):
     import re
-    if not isinstance(record,str) or not isinstance(salt_hex,str): return False
-    if not re.fullmatch(r"pbkdf2_sha256\$600000\$[a-f0-9]{64}",record) or not re.fullmatch("[a-f0-9]{32}",salt_hex):return False
-    try: raw=password_bytes(password)
-    except ValueError:return False
-    return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256",raw,bytes.fromhex(salt_hex),ITERATIONS).hex(),record[-64:])
+
+    if not isinstance(record, str) or not isinstance(salt_hex, str):
+        return False
+    if not re.fullmatch(
+        r"pbkdf2_sha256\$600000\$[a-f0-9]{64}", record
+    ) or not re.fullmatch("[a-f0-9]{32}", salt_hex):
+        return False
+    try:
+        raw = password_bytes(password)
+    except ValueError:
+        return False
+    return hmac.compare_digest(
+        hashlib.pbkdf2_hmac("sha256", raw, bytes.fromhex(salt_hex), ITERATIONS).hex(),
+        record[-64:],
+    )

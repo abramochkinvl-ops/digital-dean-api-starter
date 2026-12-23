@@ -9,6 +9,7 @@ from app.security.keys import create_process_key
 from app.api.students import router as students_router
 from app.api.hash_lab import router as hash_lab_router
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.process_key = create_process_key()
@@ -35,8 +36,11 @@ def health() -> dict[str, str]:
 
 
 from app.practice06.integration import install_practice06
+
 install_practice06(app)
 from app.practice07.integration import install_practice07
+
 install_practice07(app)
 from app.practice08.integration import install_practice08
+
 install_practice08(app)

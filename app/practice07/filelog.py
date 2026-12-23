@@ -1,4 +1,5 @@
 """Student formatting/emission task with provided safe handler infrastructure."""
+
 import logging
 from logging.handlers import RotatingFileHandler
 import sys
@@ -30,15 +31,26 @@ class JsonLineFormatter(logging.Formatter):
         from dataclasses import asdict
         import json
         from .events import EVENT_LEVELS
-        e=record.security_event
-        if type(e)!=Event:raise TypeError
-        return json.dumps(dict(asdict(e),level=EVENT_LEVELS[e.event]),ensure_ascii=False,allow_nan=False)
+
+        e = record.security_event
+        if type(e) != Event:
+            raise TypeError
+        return json.dumps(
+            dict(asdict(e), level=EVENT_LEVELS[e.event]),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
 
 
 class SafeRotatingHandler(RotatingFileHandler):
     def __init__(self, settings: LogSettings):
-        super().__init__(settings.path, maxBytes=settings.max_bytes,
-                         backupCount=settings.backup_count, encoding="utf-8", delay=False)
+        super().__init__(
+            settings.path,
+            maxBytes=settings.max_bytes,
+            backupCount=settings.backup_count,
+            encoding="utf-8",
+            delay=False,
+        )
         self.failures = 0
 
     def handleError(self, record):
@@ -66,14 +78,21 @@ class EventSink:
         sink returns False, never reopens or silently claims success.
         """
         from .events import EVENT_LEVELS
+
         with self.lock:
-            if self.closed or type(event)!=Event:return False
-            before=self.handler.failures
-            try:self.logger.log(getattr(logging,EVENT_LEVELS[event.event]),"",extra={"security_event":event})
+            if self.closed or type(event) != Event:
+                return False
+            before = self.handler.failures
+            try:
+                self.logger.log(
+                    getattr(logging, EVENT_LEVELS[event.event]),
+                    "",
+                    extra={"security_event": event},
+                )
             except Exception:
                 report_failure()
                 return False
-            return before==self.handler.failures
+            return before == self.handler.failures
 
     def close(self) -> None:
         with self.lock:

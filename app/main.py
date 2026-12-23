@@ -38,3 +38,5 @@ from app.practice06.integration import install_practice06
 install_practice06(app)
 from app.practice07.integration import install_practice07
 install_practice07(app)
+from app.practice08.integration import install_practice08
+install_practice08(app)

@@ -1,4 +1,4 @@
-"""Student task: pure ASGI admission inside P7 context and outside the router."""
+"""Implementation: pure ASGI admission inside P7 context and outside the router."""
 from .events import emit_limit_event
 from .settings import LOGIN_PATH
 
@@ -23,4 +23,12 @@ class LoginThrottleMiddleware:
         supplies X-Request-ID and exactly one http.completed with status429.
         A failed safe event emission must not admit a rejected request.
         """
-        raise NotImplementedError("TODO: safe pre-authentication ASGI gate")
+        if scope["type"]=="http" and scope.get("method")=="POST" and scope.get("path")==LOGIN_PATH:
+            scope["practice08_route_template"]=LOGIN_PATH
+            decision=self.limiter_provider().admit()
+            if not decision.allowed:
+                from starlette.responses import JSONResponse
+                emit_limit_event()
+                response=JSONResponse({"detail":LIMIT_DETAIL},429,headers={"Retry-After":str(decision.retry_after),"Cache-Control":"no-store"})
+                return await response(scope,receive,send)
+        return await self.app(scope,receive,send)

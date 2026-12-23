@@ -12,14 +12,24 @@ def create_local_account(path: Path, data: UserCreate, role: Role) -> UserPublic
     Require active status for this explicit local provisioning operation.
     No default password or admin, no output of password/hash/salt.
     """
-    raise NotImplementedError("TODO: atomic trusted local provisioning")
+    from app.db.connection import open_database,write_transaction
+    from app.security.passwords import make_password_record
+    if data.status_id!=1: raise ValueError("active account required")
+    h,s=make_password_record(data.password.get_secret_value())
+    with open_database(path) as db,write_transaction(db):
+        u=db.execute("INSERT INTO user(name,email,login,password,salt,status_id) VALUES(?,?,?,?,?,1)",(data.name,str(data.email),data.login,h,s)).lastrowid
+        db.execute("INSERT INTO user_role VALUES(?,(SELECT id FROM role WHERE name=?))",(u,role.value))
+        return UserPublic(id=u,**data.model_dump(exclude={"password"}))
 
 
 def assign_local_role(path: Path, user_id: int, role: Role) -> None:
     """One trusted local transaction replaces only this user's role association.
     Do not delete users, enrollments or grades. No HTTP role-grant route.
     """
-    raise NotImplementedError("TODO: local single-role assignment")
+    from app.db.connection import open_database,write_transaction
+    with open_database(path) as db,write_transaction(db):
+        db.execute("DELETE FROM user_role WHERE user_id=?",(user_id,))
+        db.execute("INSERT INTO user_role VALUES(?,(SELECT id FROM role WHERE name=?))",(user_id,role.value))
 
 
 def main():

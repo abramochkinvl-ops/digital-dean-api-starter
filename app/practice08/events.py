@@ -13,7 +13,7 @@ def register_limit_event() -> None:
     Preserve all old entries, Event validation and formatter. No runtime monkey
     patch of Event.__post_init__, no arbitrary **extra or free-form payload.
     """
-    if EVENT_LEVELS.setdefault(LIMIT_EVENT,"WARNING")!="WARNING":raise ValueError("event level conflict")
+    if EVENT_LEVELS.setdefault(LIMIT_EVENT,"WARNING")!="WARNING":raise RuntimeError("event level conflict")
 
 
 def emit_limit_event() -> bool:

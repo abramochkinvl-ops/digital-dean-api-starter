@@ -101,7 +101,9 @@ class DeanService:
             return CoursePublic(id=course_id,name=data.name)
 
     def delete_course(self,actor_id,course_id):
-        with self.scope(actor_id,"manager",True,course_id) as (db,_):db.execute("DELETE FROM course WHERE id=?",(course_id,))
+        with self.scope(actor_id,"manager",True,course_id) as (db,_):
+            if db.execute("SELECT 1 FROM grade WHERE course_id=? LIMIT 1",(course_id,)).fetchone():raise Conflict
+            db.execute("DELETE FROM course WHERE id=?",(course_id,))
 
     def link(self,actor_id,course_id,user_id,role,remove=False):
         roles="manager teacher" if role=="student" and not remove else "manager"

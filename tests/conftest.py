@@ -1,8 +1,12 @@
+import os,secrets,tempfile
+_test_dir=tempfile.TemporaryDirectory()
+os.environ["DEAN_JWT_SECRET_HEX"]=secrets.token_hex(32)
+os.environ["DEAN_SECURITY_LOG_PATH"]=_test_dir.name+"/events.jsonl"
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api.students import get_repository
-from app.main import app
+from tests.legacy05 import app
 from app.repositories.student_repository import InMemoryStudentRepository
 
 

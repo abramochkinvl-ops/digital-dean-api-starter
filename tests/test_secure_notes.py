@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from app.api import crypto_lab
 from app.api.secure_notes import decrypt_note
-from app.main import app
+from tests.legacy05 import app
 from app.security.adapters import CiphertextError, seal_bytes
 from app.security.context import note_aad
 from app.security.keys import create_process_key

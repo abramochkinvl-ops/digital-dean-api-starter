@@ -61,6 +61,15 @@ def p06_lab(tmp_path, monkeypatch, p06_seed, p06_settings):
     monkeypatch.setenv("DEAN_JWT_SECRET_HEX", p06_settings.key.hex())
     # The student's actual existing application must be integrated, not a replacement test app.
     app = importlib.import_module("app.main").app
+    from app.practice08.limiter import FixedWindowLimiter
+    from app.practice08.settings import LimitSettings
+    app.state.practice08_limiter=FixedWindowLimiter(LimitSettings(1000,60))
+    from app.practice07.settings import LogSettings
+    from app.practice07.filelog import EventSink
+    from app.practice07.audit import migrate_database as audit
+    audit(path)
+    app.state.practice07_sink.close()
+    app.state.practice07_sink=EventSink(LogSettings(tmp_path/'security.jsonl'))
     from app.practice06.router import get_service, get_security_settings
     app.dependency_overrides[get_service] = lambda: DeanService(path)
     app.dependency_overrides[get_security_settings] = lambda: p06_settings

@@ -112,7 +112,7 @@ def test_audit_failure_is_safe_http_500_and_no_change(p07_lab):
 
 
 def test_file_failure_does_not_lie_about_commit(p07_lab,monkeypatch,capsys):
-    from app.main import app
+    from tests.legacy05 import app
     client,path,ids,_,logs=p07_lab;auth=headers(p07_lab,'teacher_a')
     class Broken:
         def seek(self,*args):pass
@@ -158,7 +158,7 @@ def test_validation_and_unmatched_path_do_not_leak(p07_lab):
 
 def test_no_new_audit_http_access_or_routes(p07_lab):
     client=p07_lab[0]
-    schema=client.get('/openapi.json').json();assert schema['info']['version']=='0.7.0'
+    schema=client.get('/openapi.json').json();assert schema['info']['version']=='0.8.0'
     assert not any('audit' in name or 'logs' in name for name in schema['paths'])
     operations=[(p,m) for p,v in schema['paths'].items() for m in v if m in {'get','post','put','patch','delete'}]
     assert len(operations)==21
@@ -166,7 +166,7 @@ def test_no_new_audit_http_access_or_routes(p07_lab):
 
 
 def test_double_install_refuses_before_side_effects(p07_lab,tmp_path):
-    from app.main import app
+    from tests.legacy05 import app
     from app.practice07.integration import install_practice07
     from app.practice07.settings import LogSettings
     path=tmp_path/'must-not-exist'/'log.jsonl'

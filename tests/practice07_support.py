@@ -43,6 +43,9 @@ def p07_lab(tmp_path,monkeypatch,p07_db,p06_settings):
     monkeypatch.setenv('DEAN_SECURITY_LOG_PATH',str(log_path))
     app=importlib.import_module('app.main').app
     assert getattr(app.state,'practice07_installed',False),'integrate the actual existing app'
+    from app.practice08.limiter import FixedWindowLimiter
+    from app.practice08.settings import LimitSettings
+    app.state.practice08_limiter=FixedWindowLimiter(LimitSettings(1000,60))
     from app.practice06.router import get_service,get_security_settings
     app.state.practice07_sink.close()
     app.state.practice07_sink=EventSink(LogSettings(log_path))

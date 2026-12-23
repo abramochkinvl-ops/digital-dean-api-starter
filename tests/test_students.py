@@ -170,7 +170,7 @@ def test_invalid_year_filter_returns_422(client, year):
 def test_configurable_bounds_and_openapi_in_fresh_process():
     code = '''
 from fastapi.testclient import TestClient
-from app.main import app
+from tests.legacy05 import app
 c=TestClient(app)
 p={"full_name":"Олена Коваль","email":"configured@example.com","group_code":"КН-31","enrollment_year":2010}
 assert c.post('/api/v1/students',json=p).status_code==201

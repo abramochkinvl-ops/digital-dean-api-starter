@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     lifespan=lifespan,
     title="Digital Dean API",
-    version="0.6.0",
+    version="0.7.0",
     description="Навчальний API системи «Цифровий деканат»",
 )
 
@@ -36,3 +36,5 @@ def health() -> dict[str, str]:
 
 from app.practice06.integration import install_practice06
 install_practice06(app)
+from app.practice07.integration import install_practice07
+install_practice07(app)

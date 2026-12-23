@@ -27,7 +27,12 @@ class JsonLineFormatter(logging.Formatter):
         repr(record), request bodies, headers, query strings or arbitrary extra.
         JSON encoding escapes CR/LF; do not build JSON by concatenating strings.
         """
-        raise NotImplementedError("TODO: allowlisted structured JSON formatter")
+        from dataclasses import asdict
+        import json
+        from .events import EVENT_LEVELS
+        e=record.security_event
+        if type(e)!=Event:raise TypeError
+        return json.dumps(dict(asdict(e),level=EVENT_LEVELS[e.event]),ensure_ascii=False,allow_nan=False)
 
 
 class SafeRotatingHandler(RotatingFileHandler):
@@ -60,7 +65,15 @@ class EventSink:
         Reject non-Event objects. No secrets in exception reporting. A closed
         sink returns False, never reopens or silently claims success.
         """
-        raise NotImplementedError("TODO: safe bounded event emission")
+        from .events import EVENT_LEVELS
+        with self.lock:
+            if self.closed or type(event)!=Event:return False
+            before=self.handler.failures
+            try:self.logger.log(getattr(logging,EVENT_LEVELS[event.event]),"",extra={"security_event":event})
+            except Exception:
+                report_failure()
+                return False
+            return before==self.handler.failures
 
     def close(self) -> None:
         with self.lock:

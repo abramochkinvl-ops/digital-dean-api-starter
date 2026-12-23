@@ -48,6 +48,7 @@ class SecurityLogMiddleware:
         finally:
             try:
                 route=getattr(scope.get("route"),"path","<unmatched>")
+                if scope.get("practice08_route_template")=="/api/v1/auth/login":route="/api/v1/auth/login"
                 method=scope.get("method")
                 if method not in {"GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"}:method="OTHER"
                 event={401:"auth.login_failed" if route=="/api/v1/auth/login" else "auth.token_rejected",403:"access.denied",404:"access.denied",409:"operation.failed",422:"input.rejected"}.get(status)

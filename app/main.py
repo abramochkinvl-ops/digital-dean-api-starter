@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     lifespan=lifespan,
     title="Digital Dean API",
-    version="0.4.0",
+    version="0.5.0",
     description="Навчальний API системи «Цифровий деканат»",
 )
 
@@ -41,3 +41,5 @@ app.include_router(hash_lab_router)
 
 from app.api import asymmetric_lab
 app.include_router(asymmetric_lab.router)
+from app.api import accounts
+app.include_router(accounts.router)

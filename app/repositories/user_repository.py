@@ -22,35 +22,27 @@ class UserRepository:
     def __init__(self, database_path: Path):
         self.database_path = Path(database_path)
 
-    def register_user(self, data: UserCreate) -> UserPublic:
-        """TODO: hash, parameterized INSERT, transaction, safe output.
+    def register_user(self,data):
+        import sqlite3
+        h,s=make_password_record(data.password.get_secret_value())
+        with open_database(self.database_path) as db,write_transaction(db):
+            try: uid=db.execute("INSERT INTO user(name,email,login,password,salt,status_id) VALUES(?,?,?,?,?,?)",(data.name,str(data.email),data.login,h,s,data.status_id)).lastrowid
+            except sqlite3.IntegrityError:raise UserConflict from None
+            return UserPublic(id=uid,**data.model_dump(exclude={"password"}))
 
-        Do not assign privileged roles or accept client id/hash/salt fields.
-        Return only id, name, email, login, status_id. Map UNIQUE conflicts to
-        UserConflict; preserve the database on failure. No shared connection.
-        """
-        raise NotImplementedError("TODO: register a persistent user")
+    def delete_user(self,user_id):
+        import sqlite3
+        with open_database(self.database_path) as db,write_transaction(db):
+            try:
+                if not db.execute("DELETE FROM user WHERE id=?",(user_id,)).rowcount:raise UserNotFound
+            except sqlite3.IntegrityError:raise UserReferenced from None
 
-    def delete_user(self, user_id: int) -> None:
-        """TODO: DELETE in one transaction; missing -> UserNotFound.
+    def block_user(self,user_id):
+        with open_database(self.database_path) as db,write_transaction(db):
+            if not db.execute("UPDATE user SET status_id=2 WHERE id=?",(user_id,)).rowcount:raise UserNotFound
+            return UserPublic(**db.execute("SELECT id,name,email,login,status_id FROM user WHERE id=?",(user_id,)).fetchone())
 
-        A grade reference to this user as student OR teacher -> UserReferenced.
-        Check user existence and grade references inside the SAME write
-        transaction as DELETE; retain FK enforcement as the database backstop.
-        Roll back the whole transaction, including any role cascades. Never
-        manually delete grades to make the account DELETE succeed.
-        """
-        raise NotImplementedError("TODO: delete an unreferenced user")
-
-    def block_user(self, user_id: int) -> UserPublic:
-        """TODO: set status_id=2, preserve other fields; repeat is safe."""
-        raise NotImplementedError("TODO: persist the blocked status")
-
-    def login(self, login: str, password: str) -> bool:
-        """TODO: parameterized lookup, verify password AND status_id == 1.
-
-        Unknown login, wrong password, malformed stored record, inactive or
-        blocked user -> False. Do not return the row, account id or secrets.
-        No session or access token is issued by this educational operation.
-        """
-        raise NotImplementedError("TODO: check credentials and active status")
+    def login(self,login,password):
+        with open_database(self.database_path) as db:
+            row=db.execute("SELECT password,salt,status_id FROM user WHERE login=?",(login,)).fetchone()
+            return bool(row and verify_password(password,*row[:2]) and row[2]==1)

@@ -7,6 +7,9 @@ from .models import (
 )
 
 
+from app.practice07.database import open_audited_database
+from app.practice07.context import audit_for_actor
+from app.practice07.hooks import emit_domain
 from contextlib import contextmanager,nullcontext
 import sqlite3
 from app.db.connection import open_database,write_transaction
@@ -32,7 +35,7 @@ class DeanService:
     @contextmanager
     def scope(self,uid,roles,write=False,course=None):
         try:
-            with open_database(self.database_path) as db, (write_transaction(db) if write else nullcontext()):
+            with (open_audited_database(self.database_path,audit_for_actor(uid)) if write else open_database(self.database_path)) as db, (write_transaction(db) if write else nullcontext()):
                 actor=identity(db,uid)
                 if actor.role not in roles.split():raise Forbidden
                 if course is not None:
@@ -40,7 +43,9 @@ class DeanService:
                     if actor.role!="manager":
                         one(db,f"SELECT 1 FROM course_{actor.role} WHERE course_id=? AND {actor.role}_id=?",(course,uid))
                 yield db,actor.role
-        except sqlite3.IntegrityError:raise Conflict from None
+        except sqlite3.IntegrityError as exc:
+            if exc.sqlite_errorname in ('SQLITE_CONSTRAINT_UNIQUE','SQLITE_CONSTRAINT_PRIMARYKEY','SQLITE_CONSTRAINT_FOREIGNKEY'):raise Conflict from None
+            raise
 
     def authenticate(self,login,password):
         with open_database(self.database_path) as db:
@@ -122,10 +127,14 @@ class DeanService:
     def save_grade(self,uid,cid,sid,value,update):
         with self.scope(uid,"teacher",True,cid) as (db,_):
             if not db.execute("SELECT 1 FROM course_student cs JOIN user_role ur ON cs.student_id=ur.user_id JOIN role r ON r.id=ur.role_id WHERE cs.course_id=? AND cs.student_id=? AND r.name='student'",(cid,sid)).fetchone():raise Conflict
+            kind="grade.created"
             if update:
+                old=one(db,"SELECT grade FROM grade WHERE course_id=? AND student_id=? AND teacher_id=?",(cid,sid,uid))[0]
+                kind="grade.unchanged" if old==value else "grade.updated" 
                 if not db.execute("UPDATE grade SET grade=? WHERE course_id=? AND student_id=? AND teacher_id=?",(value,cid,sid,uid)).rowcount:raise NotFound
             else:db.execute("INSERT INTO grade(student_id,teacher_id,course_id,grade) VALUES(?,?,?,?)",(sid,uid,cid,value))
-            return GradePublic(student_id=sid,teacher_id=uid,course_id=cid,grade=value)
+        emit_domain(kind,"unchanged" if kind=="grade.unchanged" else "success",course_id=cid,student_id=sid,committed=True)
+        return GradePublic(student_id=sid,teacher_id=uid,course_id=cid,grade=value)
 
     def create_grade(self,actor_id,course_id,data):return self.save_grade(actor_id,course_id,data.student_id,data.grade,False)
     def update_grade(self,actor_id,course_id,student_id,data):return self.save_grade(actor_id,course_id,student_id,data.grade,True)

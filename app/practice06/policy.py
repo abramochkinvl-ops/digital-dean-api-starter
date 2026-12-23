@@ -46,4 +46,4 @@ class Conflict(Exception):
 
 def role_allows(role: Role, action: Action) -> bool:
     """Exact allowlist; admin is NOT a superuser; unknown -> False."""
-    raise NotImplementedError("TODO: deny-by-default role predicate")
+    return action in ROLE_ACTIONS.get(role,())

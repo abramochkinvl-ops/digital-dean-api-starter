@@ -1,4 +1,4 @@
-"""Student task: pure ASGI request boundary, safe metadata only, no body buffering."""
+"""Implementation: pure ASGI request boundary, safe metadata only, no body buffering."""
 from time import perf_counter
 from .context import CURRENT, new_request_context
 from .events import Event
@@ -26,4 +26,31 @@ class SecurityLogMiddleware:
         unhandled exception occurs, record failure and reraise, do not invent
         successful completion. Do not duplicate domain events emitted by service.
         """
-        raise NotImplementedError("TODO: isolated ASGI logging context")
+        if scope["type"]!="http":return await self.app(scope,receive,send)
+        from .hooks import emit_domain
+        ctx=new_request_context()
+        ctx.sink=self.sink_provider()
+        token=CURRENT.set(ctx)
+        start=perf_counter()
+        status=500
+        async def wrap(msg):
+            nonlocal status
+            if msg["type"]=="http.response.start":
+                status=msg["status"]
+                headers=[(k,v) for k,v in msg.get("headers",[]) if k.lower()!=b"x-request-id"]
+                msg=dict(msg,headers=headers+[(b"x-request-id",ctx.request_id.encode())])
+            await send(msg)
+        try:
+            await self.app(scope,receive,wrap)
+        except BaseException:
+            status=500
+            raise
+        finally:
+            try:
+                route=getattr(scope.get("route"),"path","<unmatched>")
+                method=scope.get("method")
+                if method not in {"GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"}:method="OTHER"
+                event={401:"auth.login_failed" if route=="/api/v1/auth/login" else "auth.token_rejected",403:"access.denied",404:"access.denied",409:"operation.failed",422:"input.rejected"}.get(status)
+                if event and route!="<unmatched>":emit_domain(event,"denied" if status in (403,404) else "failure",status=status)
+                emit_domain("http.failed" if status>=500 else "http.completed","success" if status<400 else "failure",status=status,route=route,method=method,elapsed_ms=(perf_counter()-start)*1000)
+            finally:CURRENT.reset(token)

@@ -1,4 +1,4 @@
-"""Student task: extend the SAME integrated P6 app and preserve its lifecycle."""
+"""Implementation: extend the SAME integrated P6 app and preserve its lifecycle."""
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from .filelog import EventSink
@@ -20,4 +20,22 @@ def install_practice07(app: FastAPI, *, log_settings: LogSettings | None = None,
     the same state on entry. Default sink uses get_log_settings(); tests can
     inject a separate sink without another application or runtime log path.
     """
-    raise NotImplementedError("TODO: safe lifecycle and middleware integration")
+    from .events import Event
+    from .filelog import safe_emit
+    if not getattr(app.state,"practice06_installed",False) or getattr(app.state,"practice07_installed",False):raise RuntimeError("installation order")
+    app.state.practice07_sink=sink or EventSink(log_settings or get_log_settings())
+    previous=app.router.lifespan_context
+    @asynccontextmanager
+    async def lifespan(app):
+        active=app.state.practice07_sink
+        try:
+            async with previous(app) as state:
+                if not safe_emit(active,Event("app.started","success")):raise RuntimeError("log unavailable")
+                try:yield state
+                finally:safe_emit(active,Event("app.stopped","success"))
+        finally:active.close()
+    app.router.lifespan_context=lifespan
+    app.add_middleware(SecurityLogMiddleware,sink_provider=lambda:app.state.practice07_sink)
+    app.version="0.7.0"
+    app.openapi_schema=None
+    app.state.practice07_installed=True

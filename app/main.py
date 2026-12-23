@@ -38,3 +38,6 @@ app.include_router(students_router)
 app.include_router(secure_notes_router)
 app.include_router(crypto_lab_router)
 app.include_router(hash_lab_router)
+
+from app.api import asymmetric_lab
+app.include_router(asymmetric_lab.router)

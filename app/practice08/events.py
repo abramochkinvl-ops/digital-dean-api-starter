@@ -1,4 +1,4 @@
-"""Student task: extend, not bypass, the P7 event catalog and field allowlist."""
+"""Implementation: extend, not bypass, the P7 event catalog and field allowlist."""
 from app.practice07.context import require_context
 from app.practice07.events import Event, EVENT_LEVELS
 from app.practice07.filelog import safe_emit
@@ -13,7 +13,7 @@ def register_limit_event() -> None:
     Preserve all old entries, Event validation and formatter. No runtime monkey
     patch of Event.__post_init__, no arbitrary **extra or free-form payload.
     """
-    raise NotImplementedError("TODO: extend the validated event catalog")
+    if EVENT_LEVELS.setdefault(LIMIT_EVENT,"WARNING")!="WARNING":raise RuntimeError("event level conflict")
 
 
 def emit_limit_event() -> bool:

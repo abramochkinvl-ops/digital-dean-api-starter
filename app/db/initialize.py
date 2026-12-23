@@ -13,9 +13,12 @@ def initialize_database(path: Path = DB_PATH) -> None:
     lookup rows; reject a mismatch instead of overwriting it. Do not use
     executescript for this transaction. No DROP or DELETE of user data.
     """
-    raise NotImplementedError("TODO: initialize the six-table database")
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with open_database(path) as db,write_transaction(db):
+        for sql in DDL_STATEMENTS: db.execute(sql)
+        for table,rows in [("status",STATUS_ROWS),("role",ROLE_ROWS)]:
+            db.executemany(f"INSERT INTO {table} VALUES (?,?) ON CONFLICT DO NOTHING",rows)
+            if tuple(map(tuple,db.execute(f"SELECT * FROM {table} ORDER BY id")))!=rows:
+                raise ValueError("unexpected lookup")
 
-
-if __name__ == "__main__":
-    initialize_database()
-    print("Database initialized; no default accounts created.")
+if __name__=="__main__": initialize_database()

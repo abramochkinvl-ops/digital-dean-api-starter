@@ -7,91 +7,128 @@ from .models import (
 )
 
 
+from contextlib import contextmanager,nullcontext
+import sqlite3
+from app.db.connection import open_database,write_transaction
+from app.security.passwords import verify_password,make_password_record
+from .policy import AuthenticationRequired,Forbidden,Conflict,NotFound,Role
+
+PUBLIC="SELECT id,name,email,login,status_id FROM user"
+def one(db,sql,args):
+    row=db.execute(sql,args).fetchone()
+    if not row:raise NotFound
+    return row
+
+def identity(db,uid):
+    rows=db.execute("SELECT u.status_id,r.name FROM user u LEFT JOIN user_role ur ON ur.user_id=u.id LEFT JOIN role r ON r.id=ur.role_id WHERE u.id=?",(uid,)).fetchall()
+    if not rows or rows[0][0]!=1:raise AuthenticationRequired
+    if len(rows)!=1 or rows[0][1] not in Role:raise Forbidden
+    return Principal(id=uid,role=Role(rows[0][1]))
+
 class DeanService:
-    def __init__(self, database_path: Path):
-        self.database_path = Path(database_path)
+    def __init__(self,database_path):
+        self.database_path=Path(database_path)
 
-    def authenticate(self, login: str, password: str) -> int:
-        """Correct existing P5 verifier AND active status; else AuthenticationRequired.
-        Return id, NOT a token. Missing role does not make a password incorrect.
-        """
-        raise NotImplementedError("TODO: active credential verification")
+    @contextmanager
+    def scope(self,uid,roles,write=False,course=None):
+        try:
+            with open_database(self.database_path) as db, (write_transaction(db) if write else nullcontext()):
+                actor=identity(db,uid)
+                if actor.role not in roles.split():raise Forbidden
+                if course is not None:
+                    one(db,"SELECT id FROM course WHERE id=?",(course,))
+                    if actor.role!="manager":
+                        one(db,f"SELECT 1 FROM course_{actor.role} WHERE course_id=? AND {actor.role}_id=?",(course,uid))
+                yield db,actor.role
+        except sqlite3.IntegrityError:raise Conflict from None
 
-    def principal(self, user_id: int) -> Principal:
-        """Current active user + exactly one known DB role.
-        Missing/inactive -> AuthenticationRequired; no/multiple/unknown role -> Forbidden.
-        """
-        raise NotImplementedError("TODO: current database identity")
+    def authenticate(self,login,password):
+        with open_database(self.database_path) as db:
+            row=db.execute("SELECT id,password,salt,status_id FROM user WHERE login=?",(login,)).fetchone()
+            if not row or not verify_password(password,row[1],row[2]) or row[3]!=1:raise AuthenticationRequired
+            return row[0]
 
-    def me(self, actor_id: int) -> Me:
-        raise NotImplementedError("TODO: safe current identity")
+    def principal(self,user_id):
+        with open_database(self.database_path) as db:return identity(db,user_id)
 
-    def list_users(self, actor_id: int, limit: int, offset: int) -> list[UserPublic]:
-        raise NotImplementedError("TODO: admin only, safe fields")
+    def me(self,actor_id):
+        with self.scope(actor_id,"admin teacher manager student") as (db,r):
+            return Me(id=actor_id,login=one(db,"SELECT login FROM user WHERE id=?",(actor_id,))[0],role=r)
 
-    def get_user(self, actor_id: int, user_id: int) -> UserPublic:
-        raise NotImplementedError("TODO: admin only, safe fields or NotFound")
+    def list_users(self,actor_id,limit,offset):
+        with self.scope(actor_id,"admin") as (db,_):
+            return [UserPublic(**x) for x in db.execute(PUBLIC+" ORDER BY id LIMIT ? OFFSET ?",(limit,offset))]
 
-    def create_user(self, actor_id: int, data: UserCreate) -> UserPublic:
-        """Admin only; keep P5 hash/salt; no automatic role. Duplicate -> Conflict.
-        Compute password outside write lock, then recheck admin and insert atomically.
-        """
-        raise NotImplementedError("TODO: guarded registration")
+    def get_user(self,actor_id,user_id):
+        with self.scope(actor_id,"admin") as (db,_):return UserPublic(**one(db,PUBLIC+" WHERE id=?",(user_id,)))
 
-    def set_status(self, actor_id: int, user_id: int, status_id: int) -> UserPublic:
-        raise NotImplementedError("TODO: admin only; only status changes")
+    def create_user(self,actor_id,data):
+        h,s=make_password_record(data.password.get_secret_value())
+        with self.scope(actor_id,"admin",True) as (db,_):
+            uid=db.execute("INSERT INTO user(name,email,login,password,salt,status_id) VALUES(?,?,?,?,?,?)",(data.name,str(data.email),data.login,h,s,data.status_id)).lastrowid
+            return UserPublic(**one(db,PUBLIC+" WHERE id=?",(uid,)))
 
-    def list_courses(self, actor_id: int, limit: int, offset: int) -> list[CoursePublic]:
-        """Manager all; teacher assigned; student enrolled; admin Forbidden."""
-        raise NotImplementedError("TODO: scoped query, not client-side filtering")
+    def set_status(self,actor_id,user_id,status_id):
+        with self.scope(actor_id,"admin",True) as (db,_):
+            db.execute("UPDATE user SET status_id=? WHERE id=?",(status_id,user_id))
+            return UserPublic(**one(db,PUBLIC+" WHERE id=?",(user_id,)))
 
-    def get_course(self, actor_id: int, course_id: int) -> CoursePublic:
-        raise NotImplementedError("TODO: visible course or NotFound")
+    def list_courses(self,actor_id,limit,offset):
+        with self.scope(actor_id,"manager teacher student") as (db,r):
+            sql="SELECT * FROM course"
+            args=()
+            if r!="manager":
+                sql+=f" WHERE id IN (SELECT course_id FROM course_{r} WHERE {r}_id=?)"
+                args=(actor_id,)
+            return [CoursePublic(**x) for x in db.execute(sql+" ORDER BY id LIMIT ? OFFSET ?",args+(limit,offset))]
 
-    def create_course(self, actor_id: int, data: CourseInput) -> CoursePublic:
-        raise NotImplementedError("TODO: manager only")
+    def get_course(self,actor_id,course_id):
+        with self.scope(actor_id,"manager teacher student",False,course_id) as (db,_):
+            return CoursePublic(**one(db,"SELECT * FROM course WHERE id=?",(course_id,)))
 
-    def update_course(self, actor_id: int, course_id: int, data: CourseInput) -> CoursePublic:
-        raise NotImplementedError("TODO: manager only; course name")
+    def create_course(self,actor_id,data):
+        with self.scope(actor_id,"manager",True) as (db,_):
+            return CoursePublic(id=db.execute("INSERT INTO course(name) VALUES(?)",(data.name,)).lastrowid,name=data.name)
 
-    def delete_course(self, actor_id: int, course_id: int) -> None:
-        """Manager; grade references -> Conflict with FULL rollback. No grades -> delete."""
-        raise NotImplementedError("TODO: guarded course deletion")
+    def update_course(self,actor_id,course_id,data):
+        with self.scope(actor_id,"manager",True,course_id) as (db,_):
+            db.execute("UPDATE course SET name=? WHERE id=?",(data.name,course_id))
+            return CoursePublic(id=course_id,name=data.name)
 
-    def assign_teacher(self, actor_id: int, course_id: int, user_id: int) -> EnrollmentPublic:
-        """Manager; target must have exactly teacher role; repeat -> same200 result."""
-        raise NotImplementedError("TODO: parameterized idempotent assignment")
+    def delete_course(self,actor_id,course_id):
+        with self.scope(actor_id,"manager",True,course_id) as (db,_):db.execute("DELETE FROM course WHERE id=?",(course_id,))
 
-    def remove_teacher(self, actor_id: int, course_id: int, user_id: int) -> None:
-        """Manager; missing course404; absent link204; historical grades stay."""
-        raise NotImplementedError("TODO: remove assignment, NOT grades")
+    def link(self,actor_id,course_id,user_id,role,remove=False):
+        roles="manager teacher" if role=="student" and not remove else "manager"
+        if role not in ("student","teacher"):raise Forbidden
+        with self.scope(actor_id,roles,True,course_id) as (db,_):
+            if remove:
+                db.execute(f"DELETE FROM course_{role} WHERE course_id=? AND {role}_id=?",(course_id,user_id))
+                return
+            one(db,"SELECT id FROM user WHERE id=?",(user_id,))
+            if not db.execute("SELECT 1 FROM user_role ur JOIN role r ON r.id=ur.role_id WHERE ur.user_id=? AND r.name=?",(user_id,role)).fetchone():raise Conflict
+            db.execute(f"INSERT INTO course_{role} VALUES(?,?) ON CONFLICT DO NOTHING",(course_id,user_id))
+            return EnrollmentPublic(course_id=course_id,user_id=user_id,role=role)
 
-    def enroll_student(self, actor_id: int, course_id: int, user_id: int) -> EnrollmentPublic:
-        """Manager OR assigned teacher; target student role. Repeat -> same200 result."""
-        raise NotImplementedError("TODO: role plus current course relationship")
+    def assign_teacher(self,actor_id,course_id,user_id):return self.link(actor_id,course_id,user_id,"teacher")
+    def remove_teacher(self,actor_id,course_id,user_id):return self.link(actor_id,course_id,user_id,"teacher",True)
+    def enroll_student(self,actor_id,course_id,user_id):return self.link(actor_id,course_id,user_id,"student")
+    def withdraw_student(self,actor_id,course_id,user_id):return self.link(actor_id,course_id,user_id,"student",True)
 
-    def withdraw_student(self, actor_id: int, course_id: int, user_id: int) -> None:
-        """Manager only; absent link204; preserve all grades."""
-        raise NotImplementedError("TODO: enrollment removal only")
+    def list_grades(self,actor_id,course_id,limit,offset):
+        with self.scope(actor_id,"manager teacher",False,course_id) as (db,r):
+            return [GradePublic(**x) for x in db.execute("SELECT * FROM grade WHERE course_id=? AND (?='manager' OR teacher_id=?) ORDER BY student_id LIMIT ? OFFSET ?",(course_id,r,actor_id,limit,offset))]
 
-    def list_grades(self, actor_id: int, course_id: int, limit: int,
-                    offset: int) -> list[GradePublic]:
-        """Manager all for course; assigned teacher ONLY self-authored grades."""
-        raise NotImplementedError("TODO: scope in SQL, preserve ownership")
+    def save_grade(self,uid,cid,sid,value,update):
+        with self.scope(uid,"teacher",True,cid) as (db,_):
+            if not db.execute("SELECT 1 FROM course_student cs JOIN user_role ur ON cs.student_id=ur.user_id JOIN role r ON r.id=ur.role_id WHERE cs.course_id=? AND cs.student_id=? AND r.name='student'",(cid,sid)).fetchone():raise Conflict
+            if update:
+                if not db.execute("UPDATE grade SET grade=? WHERE course_id=? AND student_id=? AND teacher_id=?",(value,cid,sid,uid)).rowcount:raise NotFound
+            else:db.execute("INSERT INTO grade(student_id,teacher_id,course_id,grade) VALUES(?,?,?,?)",(sid,uid,cid,value))
+            return GradePublic(student_id=sid,teacher_id=uid,course_id=cid,grade=value)
 
-    def create_grade(self, actor_id: int, course_id: int, data: GradeCreate) -> GradePublic:
-        """Assigned teacher + enrolled target with student role. Author=actor_id.
-        Duplicate student/course -> Conflict, NEVER overwrite another author.
-        """
-        raise NotImplementedError("TODO: guarded grade insertion")
-
-    def update_grade(self, actor_id: int, course_id: int, student_id: int,
-                     data: GradeChange) -> GradePublic:
-        """Assigned teacher + enrolled student + self-authored existing grade.
-        Invisible/other author's grade -> NotFound. No author change or upsert.
-        """
-        raise NotImplementedError("TODO: current assignment AND authorship")
-
-    def own_grades(self, actor_id: int, limit: int, offset: int) -> list[GradePublic]:
-        """Student only; filter student_id=actor_id, including withdrawn courses."""
-        raise NotImplementedError("TODO: historical personal grade query")
+    def create_grade(self,actor_id,course_id,data):return self.save_grade(actor_id,course_id,data.student_id,data.grade,False)
+    def update_grade(self,actor_id,course_id,student_id,data):return self.save_grade(actor_id,course_id,student_id,data.grade,True)
+    def own_grades(self,actor_id,limit,offset):
+        with self.scope(actor_id,"student") as (db,_):
+            return [GradePublic(**x) for x in db.execute("SELECT * FROM grade WHERE student_id=? ORDER BY course_id LIMIT ? OFFSET ?",(actor_id,limit,offset))]

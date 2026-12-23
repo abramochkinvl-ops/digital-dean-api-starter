@@ -1,0 +1,46 @@
+{
+  "pytest": "604 passed, 1 warning in 74.53s (0:01:14)",
+  "LIMIT": [
+    {
+      "event": "auth.login_limited",
+      "outcome": "denied",
+      "request_id": "834fcb83-d88b-4ff3-9ee4-0187db4beef9",
+      "action": "login.limit",
+      "method": "POST",
+      "route": "/api/v1/auth/login",
+      "status": 429,
+      "occurred_at": "2026-12-23T11:58:55.997736Z",
+      "level": "WARNING"
+    },
+    {
+      "event": "http.completed",
+      "outcome": "failure",
+      "request_id": "834fcb83-d88b-4ff3-9ee4-0187db4beef9",
+      "method": "POST",
+      "route": "/api/v1/auth/login",
+      "status": 429,
+      "elapsed_ms": 1.1062000000947592,
+      "occurred_at": "2026-12-23T11:58:55.998841Z",
+      "level": "INFO"
+    }
+  ],
+  "AUDIT": {
+    "id": 1,
+    "actor_id": 3,
+    "occurred_at": "2026-12-23T11:59:02.002711Z",
+    "operation": "UPDATE",
+    "request_id": "573fa3ab-e47c-4496-b0f9-c1642d3dd76d",
+    "old_values": {
+      "course_id": 11,
+      "grade": 80,
+      "student_id": 5,
+      "teacher_id": 3
+    },
+    "new_values": {
+      "course_id": 11,
+      "grade": 81,
+      "student_id": 5,
+      "teacher_id": 3
+    }
+  }
+}

@@ -3,7 +3,7 @@
   "info": {
     "title": "Digital Dean API",
     "description": "Навчальний API системи «Цифровий деканат»",
-    "version": "0.2.0"
+    "version": "0.8.0"
   },
   "paths": {
     "/health": {
@@ -32,90 +32,52 @@
         }
       }
     },
-    "/api/v1/students": {
+    "/api/v1/auth/login": {
       "post": {
         "tags": [
-          "students"
+          "auth"
         ],
-        "summary": "Create Student",
-        "description": "Створити студента із серверним UUID. Клієнт не задає id.",
-        "operationId": "create_student_api_v1_students_post",
+        "summary": "Login",
+        "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StudentCreate"
+                "$ref": "#/components/schemas/LoginRequest"
               }
             }
-          }
+          },
+          "required": true
         },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StudentRead"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Електронна адреса вже існує"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "students"
-        ],
-        "summary": "List Students",
-        "description": "Отримати список студентів, за потреби відфільтрований за роком.",
-        "operationId": "list_students_api_v1_students_get",
-        "parameters": [
-          {
-            "name": "enrollment_year",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer",
-                  "maximum": 2030,
-                  "minimum": 2000
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Необов’язковий точний фільтр за роком вступу",
-              "title": "Enrollment Year"
-            },
-            "description": "Необов’язковий точний фільтр за роком вступу"
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/StudentRead"
-                  },
-                  "title": "Response List Students Api V1 Students Get"
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many login attempts",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1.0
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             }
@@ -133,23 +95,66 @@
         }
       }
     },
-    "/api/v1/students/{student_id}": {
+    "/api/v1/auth/me": {
       "get": {
         "tags": [
-          "students"
+          "auth"
         ],
-        "summary": "Get Student",
-        "description": "Отримати одного студента за UUID.",
-        "operationId": "get_student_api_v1_students__student_id__get",
+        "summary": "Me",
+        "operationId": "me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "List Users",
+        "operationId": "list_users_api_v1_users_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
-            "name": "student_id",
-            "in": "path",
-            "required": true,
+            "name": "limit",
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Student Id"
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           }
         ],
@@ -159,13 +164,373 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StudentRead"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserPublic"
+                  },
+                  "title": "Response List Users Api V1 Users Get"
                 }
               }
             }
           },
-          "404": {
-            "description": "Студента не знайдено"
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Register User",
+        "operationId": "register_user_api_v1_users_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPublic"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Get User",
+        "operationId": "get_user_api_v1_users__user_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPublic"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/status": {
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Set Status",
+        "operationId": "set_status_api_v1_users__user_id__status_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPublic"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}/block": {
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Block User",
+        "operationId": "block_user_api_v1_users__user_id__block_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPublic"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courses": {
+      "get": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "List Courses",
+        "operationId": "list_courses_api_v1_courses_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CoursePublic"
+                  },
+                  "title": "Response List Courses Api V1 Courses Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Create Course",
+        "operationId": "create_course_api_v1_courses_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoursePublic"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}": {
+      "get": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Get Course",
+        "operationId": "get_course_api_v1_courses__course_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoursePublic"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -181,20 +546,25 @@
       },
       "patch": {
         "tags": [
-          "students"
+          "courses"
         ],
-        "summary": "Update Student",
-        "description": "Змінити лише передані поля; порожнє тіло, null, id та зайві поля — 422.",
-        "operationId": "update_student_api_v1_students__student_id__patch",
+        "summary": "Update Course",
+        "operationId": "update_course_api_v1_courses__course_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
-            "name": "student_id",
+            "name": "course_id",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Student Id"
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
             }
           }
         ],
@@ -203,7 +573,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StudentUpdate"
+                "$ref": "#/components/schemas/CourseInput"
               }
             }
           }
@@ -214,16 +584,50 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StudentRead"
+                  "$ref": "#/components/schemas/CoursePublic"
                 }
               }
             }
           },
-          "404": {
-            "description": "Студента не знайдено"
-          },
-          "409": {
-            "description": "Електронна адреса вже існує"
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Delete Course",
+        "operationId": "delete_course_api_v1_courses__course_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -238,23 +642,324 @@
         }
       }
     },
-    "/api/v1/students/{student_id}/secure-notes": {
-      "post": {
+    "/api/v1/courses/{course_id}/teachers/{user_id}": {
+      "put": {
         "tags": [
-          "secure-notes"
+          "enrollments"
         ],
-        "summary": "Create Note",
-        "description": "Зберегти зашифровану примітку й повернути її метадані.",
-        "operationId": "create_note_api_v1_students__student_id__secure_notes_post",
+        "summary": "Assign Teacher",
+        "operationId": "assign_teacher_api_v1_courses__course_id__teachers__user_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
-            "name": "student_id",
+            "name": "course_id",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Student Id"
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentPublic"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "enrollments"
+        ],
+        "summary": "Remove Teacher",
+        "operationId": "remove_teacher_api_v1_courses__course_id__teachers__user_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/students/{user_id}": {
+      "put": {
+        "tags": [
+          "enrollments"
+        ],
+        "summary": "Enroll Student",
+        "operationId": "enroll_student_api_v1_courses__course_id__students__user_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentPublic"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "enrollments"
+        ],
+        "summary": "Withdraw Student",
+        "operationId": "withdraw_student_api_v1_courses__course_id__students__user_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/grades": {
+      "get": {
+        "tags": [
+          "grades"
+        ],
+        "summary": "List Grades",
+        "operationId": "list_grades_api_v1_courses__course_id__grades_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GradePublic"
+                  },
+                  "title": "Response List Grades Api V1 Courses  Course Id  Grades Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "grades"
+        ],
+        "summary": "Create Grade",
+        "operationId": "create_grade_api_v1_courses__course_id__grades_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
             }
           }
         ],
@@ -263,7 +968,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NoteCreate"
+                "$ref": "#/components/schemas/GradeCreate"
               }
             }
           }
@@ -274,16 +979,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NoteMetadata"
+                  "$ref": "#/components/schemas/GradePublic"
                 }
               }
             }
-          },
-          "404": {
-            "description": "Студента не знайдено"
-          },
-          "503": {
-            "description": "Protected note unavailable"
           },
           "422": {
             "description": "Validation Error",
@@ -298,52 +997,62 @@
         }
       }
     },
-    "/api/v1/students/{student_id}/secure-notes/{note_id}": {
-      "get": {
+    "/api/v1/courses/{course_id}/grades/{student_id}": {
+      "patch": {
         "tags": [
-          "secure-notes"
+          "grades"
         ],
-        "summary": "Read Note",
-        "description": "Видати текст після перевірки конверта та асоційованих даних.",
-        "operationId": "read_note_api_v1_students__student_id__secure_notes__note_id__get",
+        "summary": "Update Grade",
+        "operationId": "update_grade_api_v1_courses__course_id__grades__student_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Course Id"
+            }
+          },
           {
             "name": "student_id",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "format": "uuid",
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
               "title": "Student Id"
-            }
-          },
-          {
-            "name": "note_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Note Id"
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GradeChange"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NoteRead"
+                  "$ref": "#/components/schemas/GradePublic"
                 }
               }
             }
-          },
-          "404": {
-            "description": "Студента або примітку не знайдено"
-          },
-          "500": {
-            "description": "Protected note unavailable"
           },
           "422": {
             "description": "Validation Error",
@@ -358,30 +1067,67 @@
         }
       }
     },
-    "/api/v1/lab/crypto/benchmark-results": {
+    "/api/v1/me/grades": {
       "get": {
         "tags": [
-          "crypto-lab"
+          "grades"
         ],
-        "summary": "Get Benchmark Results",
-        "description": "Повернути збережені результати повного базового експерименту.",
-        "operationId": "get_benchmark_results_api_v1_lab_crypto_benchmark_results_get",
+        "summary": "Own Grades",
+        "operationId": "own_grades_api_v1_me_grades_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BenchmarkReport"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GradePublic"
+                  },
+                  "title": "Response Own Grades Api V1 Me Grades Get"
                 }
               }
             }
           },
-          "404": {
-            "description": "Benchmark results unavailable"
-          },
-          "500": {
-            "description": "Benchmark results unavailable"
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -389,118 +1135,152 @@
   },
   "components": {
     "schemas": {
-      "BenchmarkReport": {
+      "CourseInput": {
         "properties": {
-          "schema_version": {
-            "type": "integer",
-            "const": 1,
-            "title": "Schema Version"
-          },
-          "run_id": {
+          "name": {
             "type": "string",
+            "maxLength": 120,
             "minLength": 1,
-            "title": "Run Id"
-          },
-          "measured_at_utc": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Measured At Utc"
-          },
-          "code_commit": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{40}$",
-            "title": "Code Commit"
-          },
-          "environment": {
-            "$ref": "#/components/schemas/Environment"
-          },
-          "parameters": {
-            "$ref": "#/components/schemas/Parameters"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/Result"
-            },
-            "type": "array",
-            "maxItems": 36,
-            "minItems": 36,
-            "title": "Results"
+            "title": "Name"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "schema_version",
-          "run_id",
-          "measured_at_utc",
-          "code_commit",
-          "environment",
-          "parameters",
-          "results"
+          "name"
         ],
-        "title": "BenchmarkReport"
+        "title": "CourseInput"
       },
-      "Environment": {
+      "CoursePublic": {
         "properties": {
-          "cpu": {
+          "name": {
             "type": "string",
-            "title": "Cpu"
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
           },
-          "os": {
-            "type": "string",
-            "title": "Os"
-          },
-          "architecture": {
-            "type": "string",
-            "title": "Architecture"
-          },
-          "python": {
-            "type": "string",
-            "title": "Python"
-          },
-          "cryptography": {
-            "type": "string",
-            "title": "Cryptography"
-          },
-          "pycryptodome": {
-            "type": "string",
-            "title": "Pycryptodome"
-          },
-          "openssl": {
-            "type": "string",
-            "title": "Openssl"
-          },
-          "aes_cpu_flag": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aes Cpu Flag"
-          },
-          "timer_resolution_ns": {
-            "type": "number",
+          "id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
             "exclusiveMinimum": 0.0,
-            "title": "Timer Resolution Ns"
+            "title": "Id"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "cpu",
-          "os",
-          "architecture",
-          "python",
-          "cryptography",
-          "pycryptodome",
-          "openssl",
-          "aes_cpu_flag",
-          "timer_resolution_ns"
+          "name",
+          "id"
         ],
-        "title": "Environment"
+        "title": "CoursePublic"
+      },
+      "EnrollmentPublic": {
+        "properties": {
+          "course_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Course Id"
+          },
+          "user_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "User Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "teacher",
+              "student"
+            ],
+            "title": "Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "course_id",
+          "user_id",
+          "role"
+        ],
+        "title": "EnrollmentPublic"
+      },
+      "GradeChange": {
+        "properties": {
+          "grade": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Grade"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "grade"
+        ],
+        "title": "GradeChange"
+      },
+      "GradeCreate": {
+        "properties": {
+          "student_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Student Id"
+          },
+          "grade": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Grade"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "student_id",
+          "grade"
+        ],
+        "title": "GradeCreate"
+      },
+      "GradePublic": {
+        "properties": {
+          "student_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Student Id"
+          },
+          "grade": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Grade"
+          },
+          "teacher_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Teacher Id"
+          },
+          "course_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Course Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "student_id",
+          "grade",
+          "teacher_id",
+          "course_id"
+        ],
+        "title": "GradePublic"
       },
       "HTTPValidationError": {
         "properties": {
@@ -515,355 +1295,191 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
-      "NoteCreate": {
+      "LoginRequest": {
         "properties": {
-          "text": {
+          "login": {
             "type": "string",
-            "maxLength": 4096,
+            "maxLength": 128,
             "minLength": 1,
-            "title": "Text"
+            "title": "Login"
           },
-          "category": {
+          "password": {
             "type": "string",
-            "enum": [
-              "general",
-              "academic",
-              "administrative"
-            ],
-            "title": "Category",
-            "default": "general"
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "text"
+          "login",
+          "password"
         ],
-        "title": "NoteCreate"
+        "title": "LoginRequest"
       },
-      "NoteMetadata": {
+      "Me": {
         "properties": {
           "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "student_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Student Id"
-          },
-          "algorithm": {
-            "type": "string",
-            "enum": [
-              "AES-128-GCM",
-              "AES-256-GCM",
-              "ChaCha20-Poly1305"
-            ],
-            "title": "Algorithm"
-          },
-          "category": {
-            "type": "string",
-            "enum": [
-              "general",
-              "academic",
-              "administrative"
-            ],
-            "title": "Category"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "student_id",
-          "algorithm",
-          "category"
-        ],
-        "title": "NoteMetadata"
-      },
-      "NoteRead": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "student_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Student Id"
-          },
-          "algorithm": {
-            "type": "string",
-            "enum": [
-              "AES-128-GCM",
-              "AES-256-GCM",
-              "ChaCha20-Poly1305"
-            ],
-            "title": "Algorithm"
-          },
-          "category": {
-            "type": "string",
-            "enum": [
-              "general",
-              "academic",
-              "administrative"
-            ],
-            "title": "Category"
-          },
-          "text": {
-            "type": "string",
-            "title": "Text"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "student_id",
-          "algorithm",
-          "category",
-          "text"
-        ],
-        "title": "NoteRead"
-      },
-      "Parameters": {
-        "properties": {
-          "sizes_bytes": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Sizes Bytes"
-          },
-          "warmup": {
             "type": "integer",
-            "const": 10,
-            "title": "Warmup"
-          },
-          "series": {
-            "type": "integer",
-            "const": 5,
-            "title": "Series"
-          },
-          "operations_per_series": {
-            "type": "integer",
-            "const": 100,
-            "title": "Operations Per Series"
-          },
-          "aad_bytes": {
-            "type": "integer",
-            "const": 64,
-            "title": "Aad Bytes"
-          },
-          "includes_cipher_setup": {
-            "type": "boolean",
-            "const": true,
-            "title": "Includes Cipher Setup"
-          },
-          "shuffle_seed": {
-            "type": "integer",
-            "title": "Shuffle Seed"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "sizes_bytes",
-          "warmup",
-          "series",
-          "operations_per_series",
-          "aad_bytes",
-          "includes_cipher_setup",
-          "shuffle_seed"
-        ],
-        "title": "Parameters"
-      },
-      "Result": {
-        "properties": {
-          "backend": {
-            "type": "string",
-            "enum": [
-              "cryptography",
-              "pycryptodome"
-            ],
-            "title": "Backend"
-          },
-          "algorithm": {
-            "type": "string",
-            "enum": [
-              "AES-128-GCM",
-              "AES-256-GCM",
-              "ChaCha20-Poly1305"
-            ],
-            "title": "Algorithm"
-          },
-          "size_bytes": {
-            "type": "integer",
-            "enum": [
-              1024,
-              65536,
-              1048576
-            ],
-            "title": "Size Bytes"
-          },
-          "operation": {
-            "type": "string",
-            "enum": [
-              "encrypt",
-              "decrypt"
-            ],
-            "title": "Operation"
-          },
-          "series_mean_ns": {
-            "items": {
-              "type": "number",
-              "exclusiveMinimum": 0.0
-            },
-            "type": "array",
-            "maxItems": 5,
-            "minItems": 5,
-            "title": "Series Mean Ns"
-          },
-          "median_ns": {
-            "type": "number",
+            "maximum": 9.223372036854776e+18,
             "exclusiveMinimum": 0.0,
-            "title": "Median Ns"
+            "title": "Id"
           },
-          "iqr_ns": {
-            "type": "number",
+          "login": {
+            "type": "string",
+            "title": "Login"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "status_id": {
+            "type": "integer",
+            "const": 1,
+            "title": "Status Id",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "login",
+          "role"
+        ],
+        "title": "Me"
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "manager",
+          "teacher",
+          "student"
+        ],
+        "title": "Role"
+      },
+      "StatusChange": {
+        "properties": {
+          "status_id": {
+            "type": "integer",
+            "maximum": 2.0,
             "minimum": 0.0,
-            "title": "Iqr Ns"
-          },
-          "throughput_mib_s": {
-            "type": "number",
-            "exclusiveMinimum": 0.0,
-            "title": "Throughput Mib S"
+            "title": "Status Id"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "backend",
-          "algorithm",
-          "size_bytes",
-          "operation",
-          "series_mean_ns",
-          "median_ns",
-          "iqr_ns",
-          "throughput_mib_s"
+          "status_id"
         ],
-        "title": "Result"
+        "title": "StatusChange"
       },
-      "StudentCreate": {
+      "TokenResponse": {
         "properties": {
-          "full_name": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "const": 900,
+            "title": "Expires In",
+            "default": 900
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "access_token"
+        ],
+        "title": "TokenResponse"
+      },
+      "UserCreate": {
+        "properties": {
+          "name": {
             "type": "string",
             "maxLength": 120,
-            "minLength": 5,
-            "title": "Full Name"
+            "minLength": 1,
+            "title": "Name"
           },
           "email": {
             "type": "string",
+            "maxLength": 254,
             "format": "email",
             "title": "Email"
           },
-          "group_code": {
+          "login": {
             "type": "string",
-            "pattern": "^[A-ZАБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ0-9]+-[0-9]{2}$",
-            "title": "Group Code"
+            "pattern": "^[a-z][a-z0-9_.-]{2,31}$",
+            "title": "Login"
           },
-          "enrollment_year": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "status_id": {
             "type": "integer",
-            "maximum": 2030.0,
-            "minimum": 2000.0,
-            "title": "Enrollment Year",
-            "description": "Рік вступу; межі задає конфігурація закладу."
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Status Id",
+            "default": 0
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "full_name",
+          "name",
           "email",
-          "group_code",
-          "enrollment_year"
+          "login",
+          "password"
         ],
-        "title": "StudentCreate"
+        "title": "UserCreate"
       },
-      "StudentRead": {
+      "UserPublic": {
         "properties": {
-          "full_name": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 5,
-            "title": "Full Name"
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "title": "Email"
-          },
-          "group_code": {
-            "type": "string",
-            "pattern": "^[A-ZАБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ0-9]+-[0-9]{2}$",
-            "title": "Group Code"
-          },
-          "enrollment_year": {
-            "type": "integer",
-            "maximum": 2030.0,
-            "minimum": 2000.0,
-            "title": "Enrollment Year",
-            "description": "Рік вступу; межі задає конфігурація закладу."
-          },
           "id": {
-            "type": "string",
-            "format": "uuid",
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
             "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "login": {
+            "type": "string",
+            "title": "Login"
+          },
+          "status_id": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Status Id"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "full_name",
+          "id",
+          "name",
           "email",
-          "group_code",
-          "enrollment_year",
-          "id"
+          "login",
+          "status_id"
         ],
-        "title": "StudentRead"
-      },
-      "StudentUpdate": {
-        "properties": {
-          "full_name": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 5,
-            "title": "Full Name"
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "title": "Email"
-          },
-          "group_code": {
-            "type": "string",
-            "pattern": "^[A-ZАБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ0-9]+-[0-9]{2}$",
-            "title": "Group Code"
-          },
-          "enrollment_year": {
-            "type": "integer",
-            "maximum": 2030.0,
-            "minimum": 2000.0,
-            "title": "Enrollment Year",
-            "description": "Рік вступу; межі задає конфігурація закладу."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "StudentUpdate",
-        "description": "Поля можна пропускати, але явно переданий null не приймається."
+        "title": "UserPublic"
       },
       "ValidationError": {
         "properties": {
@@ -904,6 +1520,12 @@
           "type"
         ],
         "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   }
